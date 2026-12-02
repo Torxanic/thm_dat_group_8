@@ -1,0 +1,19 @@
+[project]
+name = "thm-dat-group-8"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Timon", email = "Timon.Gartung@posteo.de" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "pandas>=3.1.2",
+]
+
+[project.scripts]
+thm-dat-group-8 = "thm_dat_group_8:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
