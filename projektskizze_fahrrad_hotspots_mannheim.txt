@@ -1,0 +1,76 @@
+PROJEKTSKIZZE: WO KRACHTS WIRKLICH – UND WO ÜBERLEBT MAN NUR MIT GLÜCK?
+Eine empirische Analyse und Feldstudie zu den gefährlichsten Fahrrad-Spots in Mannheim
+======================================================================================
+
+1. LEITFRAGE & HOOK
+-------------------
+Leitfrage:
+"Wo krachts wirklich – und wo überlebt man nur mit Glück? Eine datengetriebene Jagd nach Mannheims gefährlichstem Fahrrad-Spot."
+(Untertitel: Abgleich polizeilicher Unfalldaten, historischer Crowdsourcing-Tracks, Wetterdaten und eigener Feldmessungen in Mannheim)
+
+Kernhypothesen:
+1. Räumliche Diskrepanz: Objektive Unfallschwerpunkte (Unfallatlas) und subjektive Stress-Zonen (Beinahe-Unfälle) decken sich nur teilweise – während schwere Unfälle an großen Knotenpunkten passieren, häufen sich kritische Konflikte auf engen Straßen mit Schutzstreifen.
+2. Infrastruktur-Effekt ("Schutzstreifen-Paradoxon" & Schienen): Auf Straßen mit Schutzstreifen oder Straßenbahnschienen treten kritische Situationen (zu dichtes Überholen, Alleinunfälle) signifikant häufiger auf als auf baulich getrennten Radwegen.
+3. Wetter- & Sicht-Einfluss: Nässe, Niederschlag und Dunkelheit verschieben das Risiko signifikant von Kollisionen mit Pkw hin zu Alleinunfällen bzw. erhöhen die Unfallschwere.
+
+
+2. ZWEISTUFIGES DATEN- & ERHEBUNGSKONZEPT
+-----------------------------------------
+Wir verknüpfen vier Quellen über Geokoordinaten (Spatial Join) und Datum/Uhrzeit (Timestamp-Merge):
+
+Stufe 1: Bestandsdaten-Analyse (Identifikation der Top-Hotspots)
+- Datensatz A – Unfallatlas (Statistische Ämter): Polizeilich erfasste Fahrradunfälle mit Personenschaden im Stadtgebiet Mannheim (2016–2025, ca. 2.500–3.500 Fälle).
+- Datensatz B – SimRa-Bestandsdaten (TU Berlin): Bereits vorhandene Crowdsourcing-GPS-Tracks und markierte Beinahe-Unfälle der Region Mannheim/Ludwigshafen/Heidelberg (gefiltert auf Mannheim).
+- Anreicherung (DWD & OpenStreetMap): Wetterdaten der Station Mannheim (ID: 03129) sowie Infrastrukturmerkmale an den Ereignisorten (Radwegtyp, Straßenbahnschienen).
+
+Stufe 2: Eigene Feldmessung vor Ort (Validierung & Primärdaten)
+- Vorgehen: Auf Basis von Stufe 1 wählen wir die Top-5-Hotspots in Mannheim aus. Alle 3 Gruppenmitglieder befahren diese Strecken zu unterschiedlichen Tageszeiten (insgesamt ca. 15–20 Messfahrten) und zeichnen sie mit der SimRa-App (lokaler CSV-Export von GPS, Beschleunigungssensoren und markierten Konflikten) sowie einem standardisierten Protokoll auf.
+- Umfang: Ziel sind > 60–80 eigene dokumentierte Konflikt-/Überholereignisse (jeweils 1 Beobachtung) als Primärdatensatz, der direkt mit den historischen Daten abgeglichen wird.
+
+
+3. VARIABLEN-KONZEPT (16 VARIABLEN: 6 NUMERISCH, 10 KATEGORIAL)
+---------------------------------------------------------------
+1.  datenquelle (kategorial)           - System: Unfallatlas vs. SimRa_Bestand vs. Eigene_Messung
+2.  schwere_typ (kategorial)           - Unfallatlas/SimRa: Leichtverletzt, Schwerverletzt/Getötet, Beinahe-Unfall (scary/non-scary)
+3.  konflikt_unfallart (kategorial)    - Unfallatlas/SimRa: Alleinunfall, Abbiegen/Kreuzen, Längsverkehr/Überholen, Dooring
+4.  gegner_typ (kategorial)            - Unfallatlas/SimRa: Kein Gegner, Pkw, Lkw/Bus, Fußgänger, Sonstige
+5.  fahrrad_typ (kategorial)           - SimRa/Messung: City-/Trekkingrad, E-Bike, Rennrad, MTB, Lastenrad
+6.  latitude (numerisch)               - GPS/Unfallatlas: Breitengrad des Ereignisses
+7.  longitude (numerisch)              - GPS/Unfallatlas: Längengrad des Ereignisses
+8.  distanz_zentrum_km (numerisch)     - Berechnet (OSM): Entfernung zum Mannheimer Wasserturm / Paradeplatz in km
+9.  stunde (numerisch)                 - Zeitstempel: Uhrzeit des Ereignisses (0–23 Uhr)
+10. tageszeit_gruppe (kategorial)      - Berechnet: Berufsverkehr (7–9 / 16–18 Uhr), Tag, Nacht
+11. wochentag_typ (kategorial)         - Kalender: Werktag vs. Wochenende/Feiertag
+12. rad_infrastruktur (kategorial)     - OpenStreetMap: Baulicher Radweg, Radfahrstreifen, Schutzstreifen, Mischverkehr
+13. strassenbahn_schienen (kategorial) - OpenStreetMap: Straßenbahnschienen im Umkreis von 15 m (ja / nein)
+14. temperatur_c (numerisch)           - DWD (03129): Tagesmittel- bzw. Stundentemperatur in °C
+15. niederschlag_mm (numerisch)        - DWD (03129): Niederschlagsmenge am Ereignistag/-stunde in mm
+16. wetter_zustand (kategorial)        - DWD/Unfallatlas: Trocken, Regen/Nass, Winterglätte
+
+
+4. GEPLANTE ANALYSE (EDA & INFERENZSTATISTIK)
+---------------------------------------------
+Explorative Datenanalyse (EDA):
+- Hotspot-Karten von Mannheim (Unfallatlas vs. SimRa-Bestand vs. eigene Messfahrten).
+- 4-Quadranten-Matrix: Gegenüberstellung von "echten Unfall-Hotspots" vs. "versteckten Stress-Zonen" (Normierung der SimRa-Konflikte auf die Fahrtenanzahl pro Abschnitt).
+- Zeitliche Heatmaps (Wochentag x Uhrzeit) und Verteilungen nach Temperatur/Regen.
+- Dokumentation von Daten-Biases (Hellfeld-Bias im Unfallatlas vs. Selection Bias bei Crowdsourcing-Daten).
+
+Inferenzstatistik:
+- Chi-Quadrat-Tests / Fisher-Tests: Signifikante Unterschiede in den Konfliktarten nach Infrastrukturtyp (Schutzstreifen vs. Radweg), Wetterzustand (trocken vs. nass) und Tageszeit.
+- Mann-Whitney-U-Test: Unterscheidet sich die Temperatur / Niederschlagsmenge signifikant zwischen Alleinunfällen und Kollisionen mit Pkw?
+- Logistische Regression (Odds Ratios): Welche Faktoren (Wetter, Infrastruktur, Gegner, Uhrzeit) erhöhen signifikant das Risiko für schwere Unfälle bzw. kritische Konflikte?
+
+
+5. ZEITPLAN (3ER-GRUPPE, 03.12. – 13.01.)
+-----------------------------------------
+- 03.12. – 08.12.: Download & Geofilterung von Unfallatlas, SimRa-Bestand, DWD & OSM auf Mannheim; Berechnung der Top-5-Hotspots.
+- 09.12. – 20.12.: Eigene Feldphase – alle 3 Studierenden befahren die Top-5-Hotspots mit der SimRa-App und exportieren die lokalen CSV-Logs (> 60–80 Ereignisse).
+- 21.12. – 05.01.: Finales Data Cleaning, Merging, EDA und inferenzstatistische Hypothesentests.
+- 06.01. – 12.01.: Erstellung und Feinschliff des Posters für die Session am 13.01.
+
+
+6. KLÄRUNGSFRAGEN FÜR DAS GESPRÄCH MIT DER PROFESSORIN
+------------------------------------------------------
+1. Passt der zweistufige Aufbau (Bestandsdaten-Analyse zur Hotspot-Identifikation + ca. 15–20 eigene Messfahrten mit der SimRa-App mit > 60 dokumentierten Konfliktereignissen als Primärdaten) genau zu den Anforderungen an die eigene Datenerhebung?
+2. Sollen wir den Schwerpunkt auf dem Poster eher auf den räumlichen Abgleich (Unfallatlas vs. SimRa-Hotspots) oder auf den statistischen Vergleich der Infrastrukturtypen und Wetterfaktoren legen?
