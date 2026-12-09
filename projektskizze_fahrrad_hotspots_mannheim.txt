@@ -34,10 +34,10 @@ Stufe 2: Eigene Feldmessung vor Ort (Validierung & Primärdaten)
 2.  schwere_typ (kategorial)           - Unfallatlas/SimRa: Leichtverletzt, Schwerverletzt/Getötet, Beinahe-Unfall (scary/non-scary)
 3.  konflikt_unfallart (kategorial)    - Unfallatlas/SimRa: Alleinunfall, Abbiegen/Kreuzen, Längsverkehr/Überholen, Dooring
 4.  gegner_typ (kategorial)            - Unfallatlas/SimRa: Kein Gegner, Pkw, Lkw/Bus, Fußgänger, Sonstige
-5.  fahrrad_typ (kategorial)           - SimRa/Messung: City-/Trekkingrad, E-Bike, Rennrad, MTB, Lastenrad
+(Optional) 5.  fahrrad_typ (kategorial)           - SimRa/Messung: City-/Trekkingrad, E-Bike, Rennrad, MTB, Lastenrad
 6.  latitude (numerisch)               - GPS/Unfallatlas: Breitengrad des Ereignisses
 7.  longitude (numerisch)              - GPS/Unfallatlas: Längengrad des Ereignisses
-8.  distanz_zentrum_km (numerisch)     - Berechnet (OSM): Entfernung zum Mannheimer Wasserturm / Paradeplatz in km
+(Optional) 8.  distanz_zentrum_km (numerisch)     - Berechnet (OSM): Entfernung zum Mannheimer Wasserturm / Paradeplatz in km
 9.  stunde (numerisch)                 - Zeitstempel: Uhrzeit des Ereignisses (0–23 Uhr)
 10. tageszeit_gruppe (kategorial)      - Berechnet: Berufsverkehr (7–9 / 16–18 Uhr), Tag, Nacht
 11. wochentag_typ (kategorial)         - Kalender: Werktag vs. Wochenende/Feiertag
@@ -46,6 +46,7 @@ Stufe 2: Eigene Feldmessung vor Ort (Validierung & Primärdaten)
 14. temperatur_c (numerisch)           - DWD (03129): Tagesmittel- bzw. Stundentemperatur in °C
 15. niederschlag_mm (numerisch)        - DWD (03129): Niederschlagsmenge am Ereignistag/-stunde in mm
 16. wetter_zustand (kategorial)        - DWD/Unfallatlas: Trocken, Regen/Nass, Winterglätte
+
 
 
 4. GEPLANTE ANALYSE (EDA & INFERENZSTATISTIK)
