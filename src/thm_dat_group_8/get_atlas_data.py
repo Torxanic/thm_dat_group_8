@@ -10,80 +10,118 @@ CACHE_DIR = "cache"
 
 ZIP_DIR = os.path.join(DATA_DIR, "zip-files")
 CSV_DIR = os.path.join(DATA_DIR, "csv-files")
+PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 
 OSM_CACHE_GPKG = os.path.join(CACHE_DIR, "mannheim_osm_cache.gpkg")
 
-def load_or_build_osm_cache() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame]:
+def load_or_build_osm_cache() -> tuple[
+    gpd.GeoDataFrame,
+    gpd.GeoDataFrame,
+    gpd.GeoDataFrame,
+    gpd.GeoDataFrame,
+]:
     os.makedirs(CACHE_DIR, exist_ok=True)
 
     if os.path.exists(OSM_CACHE_GPKG):
-        print("Lade alle OSM-Layer aus zentralem GeoPackage-Cache...")
-        tram_lines = gpd.read_file(OSM_CACHE_GPKG, layer="tram")
-        edges_clean = gpd.read_file(OSM_CACHE_GPKG, layer="streets")
-        stadtteile = gpd.read_file(OSM_CACHE_GPKG, layer="stadtteile")
-        return tram_lines, edges_clean, stadtteile
+        layer_names = set(gpd.list_layers(OSM_CACHE_GPKG)["name"])
+        required_layers = {"tram", "streets", "stadtbezirke", "stadtteile"}
+        if required_layers.issubset(layer_names):
+            print("Lade OSM-Layer aus zentralem GeoPackage-Cache...")
+            tram_lines = gpd.read_file(OSM_CACHE_GPKG, layer="tram")
+            edges_clean = gpd.read_file(OSM_CACHE_GPKG, layer="streets")
+            stadtbezirke = gpd.read_file(OSM_CACHE_GPKG, layer="stadtbezirke")
+            stadtteile = gpd.read_file(OSM_CACHE_GPKG, layer="stadtteile")
+            if len(stadtbezirke) == 17 and len(stadtteile) == 38:
+                return tram_lines, edges_clean, stadtbezirke, stadtteile
+            print("Veraltete Verwaltungsgrenzen im Cache; aktualisiere...")
+        else:
+            print("Ergänze den bestehenden OSM-Cache um Stadtteilgrenzen...")
+            tram_lines = gpd.read_file(OSM_CACHE_GPKG, layer="tram")
+            edges_clean = gpd.read_file(OSM_CACHE_GPKG, layer="streets")
+    else:
+        print("Erstelle zentralen OSM-Cache (einmaliger Download)...")
 
-    print("Erstelle zentralen OSM-Cache (einmaliger Download)...")
+        # --- Layer 1: Straßenbahngleise ---
+        tram_raw = ox.features_from_place("Mannheim, Germany", tags={"railway": "tram"})
+        tram_lines = tram_raw[
+            tram_raw.geometry.type.isin(["LineString", "MultiLineString"])
+        ][["geometry"]].to_crs("EPSG:25832")
+        tram_lines.to_file(OSM_CACHE_GPKG, layer="tram", driver="GPKG")
 
-    # --- Layer 1: Straßenbahngleise ---
-    tram_raw = ox.features_from_place("Mannheim, Germany", tags={"railway": "tram"})
-    tram_lines = tram_raw[
-        tram_raw.geometry.type.isin(["LineString", "MultiLineString"])
-    ][["geometry"]].to_crs("EPSG:25832")
-    tram_lines.to_file(OSM_CACHE_GPKG, layer="tram", driver="GPKG")
+        # --- Layer 2: Straßennetz & Radinfrastruktur ---
+        zusatz_tags = [
+            "bicycle_road",
+            "cycleway",
+            "cycleway:left",
+            "cycleway:right",
+            "cycleway:both",
+            "bicycle",
+        ]
+        for tag in zusatz_tags:
+            if tag not in ox.settings.useful_tags_way:
+                ox.settings.useful_tags_way.append(tag)
 
-    # --- Layer 2: Straßennetz & Radinfrastruktur ---
-    zusatz_tags = [
-        "bicycle_road",
-        "cycleway",
-        "cycleway:left",
-        "cycleway:right",
-        "cycleway:both",
-        "bicycle",
-    ]
-    for tag in zusatz_tags:
-        if tag not in ox.settings.useful_tags_way:
-            ox.settings.useful_tags_way.append(tag)
+        G = ox.graph_from_place("Mannheim, Germany", network_type="all")
+        edges = ox.graph_to_gdfs(G, nodes=False).to_crs("EPSG:25832")
 
-    G = ox.graph_from_place("Mannheim, Germany", network_type="all")
-    edges = ox.graph_to_gdfs(G, nodes=False).to_crs("EPSG:25832")
+        relevante_spalten = [
+            "highway",
+            "maxspeed",
+            "bicycle_road",
+            "cycleway",
+            "cycleway:left",
+            "cycleway:right",
+            "cycleway:both",
+            "bicycle",
+            "geometry",
+        ]
+        vorhandene = [c for c in relevante_spalten if c in edges.columns]
+        edges_clean = edges[vorhandene].copy()
 
-    relevante_spalten = [
-        "highway",
-        "maxspeed",
-        "bicycle_road",
-        "cycleway",
-        "cycleway:left",
-        "cycleway:right",
-        "cycleway:both",
-        "bicycle",
-        "geometry",
-    ]
-    vorhandene = [c for c in relevante_spalten if c in edges.columns]
-    edges_clean = edges[vorhandene].copy()
+        for col in edges_clean.columns:
+            if col != "geometry":
+                edges_clean[col] = edges_clean[col].astype(str)
 
-    for col in edges_clean.columns:
-        if col != "geometry":
-            edges_clean[col] = edges_clean[col].astype(str)
+        edges_clean.to_file(OSM_CACHE_GPKG, layer="streets", driver="GPKG")
 
-    edges_clean.to_file(OSM_CACHE_GPKG, layer="streets", driver="GPKG")
-
-    # --- Layer 3: Stadtteile / Stadtbezirke ---
+    # --- Layer 3: Stadtbezirke und Stadtteile ---
     boundaries = ox.features_from_place(
         "Mannheim, Germany",
         tags={"boundary": "administrative", "admin_level": ["9", "10"]},
     )
-    stadtteile = boundaries[
+    boundary_polygons = boundaries[
         boundaries.geometry.type.isin(["Polygon", "MultiPolygon"])
+        & boundaries["admin_level"].astype("string").isin(["9", "10"])
     ][["name", "admin_level", "geometry"]].to_crs("EPSG:25832")
 
-    if "9" in stadtteile["admin_level"].values:
-        stadtteile = stadtteile[stadtteile["admin_level"] == "9"].copy()
+    city_boundary = ox.geocode_to_gdf("Mannheim, Germany").to_crs("EPSG:25832")
+    city_geometry = city_boundary.geometry.union_all()
+    within_mannheim = boundary_polygons.geometry.representative_point().within(
+        city_geometry
+    )
+    boundary_polygons = boundary_polygons[within_mannheim].dropna(subset=["name"])
 
-    stadtteile = stadtteile.dropna(subset=["name"]).drop_duplicates(subset=["name"])[["name", "geometry"]]
+    stadtbezirke = (
+        boundary_polygons[boundary_polygons["admin_level"].astype("string") == "9"]
+        .drop_duplicates(subset=["name"])[["name", "geometry"]]
+    )
+    stadtteile = (
+        boundary_polygons[boundary_polygons["admin_level"].astype("string") == "10"]
+        .drop_duplicates(subset=["name"])[["name", "geometry"]]
+    )
+    if len(stadtbezirke) != 17 or len(stadtteile) != 38:
+        raise ValueError(
+            "Unerwartete Anzahl Mannheimer Grenzpolygone: "
+            f"{len(stadtbezirke)} Stadtbezirke und {len(stadtteile)} Stadtteile "
+            "(erwartet: 17 und 38)."
+        )
+
+    stadtbezirke.to_file(
+        OSM_CACHE_GPKG, layer="stadtbezirke", driver="GPKG"
+    )
     stadtteile.to_file(OSM_CACHE_GPKG, layer="stadtteile", driver="GPKG")
 
-    return tram_lines, edges_clean, stadtteile
+    return tram_lines, edges_clean, stadtbezirke, stadtteile
 
 def ExtractZipFiles():
     dir_list = os.listdir(ZIP_DIR)
@@ -102,6 +140,9 @@ def GetData() -> pd.DataFrame:
         & (df["UKREIS"] == 22)
     ].copy()
     return filtered_df
+
+def GetProcessedData() -> pd.DataFrame:
+    return pd.read_csv(os.path.join(PROCESSED_DIR, "fahrradunfaelle_mannheim_2016_2025.csv"), delimiter=";", decimal=",")
 
 def enrich_distance_data(data: pd.DataFrame) -> pd.DataFrame:
     gdf = gpd.GeoDataFrame(data, geometry="geometry", crs="EPSG:25832")
@@ -203,20 +244,29 @@ def Enrich_Street_Data(data: pd.DataFrame, edges_clean) -> pd.DataFrame:
     gdf_unfaelle = gdf_unfaelle.drop(columns=["index_right"], errors="ignore")
     return pd.DataFrame(gdf_unfaelle)
 
-def Enrich_Stadtteil_Data(data: pd.DataFrame, stadtteile) -> pd.DataFrame:
+def Enrich_Stadtteil_Data(
+    data: pd.DataFrame,
+    stadtbezirke: gpd.GeoDataFrame,
+    stadtteile: gpd.GeoDataFrame,
+) -> pd.DataFrame:
     data = data.drop(columns=["index_right"], errors="ignore")
     gdf_unfaelle = gpd.GeoDataFrame(data, geometry="geometry", crs="EPSG:25832")
 
-    # 2. Spatial Join: In welchem Stadtteil-Polygon liegt der Unfallpunkt?
-    gdf_joined = gpd.sjoin(
-        gdf_unfaelle,
-        stadtteile[["name", "geometry"]],
-        how="left",
-        predicate="within",
-    )
-    gdf_joined = gdf_joined[~gdf_joined.index.duplicated(keep="first")].copy()
-    gdf_joined = gdf_joined.rename(columns={"name": "stadtteil"})
-    gdf_joined["stadtteil"] = gdf_joined["stadtteil"].fillna("Unbekannt / Randbereich")
+    gdf_joined = gdf_unfaelle.copy()
+    for column, boundaries in (
+        ("stadtbezirk", stadtbezirke),
+        ("stadtteil", stadtteile),
+    ):
+        joined = gpd.sjoin(
+            gdf_unfaelle[["geometry"]],
+            boundaries[["name", "geometry"]],
+            how="left",
+            predicate="within",
+        )
+        joined = joined[~joined.index.duplicated(keep="first")]
+        gdf_joined[column] = joined["name"].reindex(gdf_unfaelle.index).fillna(
+            "Unbekannt / Randbereich"
+        )
 
     # 3. Kompakte Sektoren für saubere Charts & Chi-Quadrat-Tests bilden
     def map_sektor(st: str) -> str:
@@ -234,7 +284,7 @@ def Enrich_Stadtteil_Data(data: pd.DataFrame, stadtteile) -> pd.DataFrame:
         else:
             return "Sonstige / Randbereich"
 
-    gdf_joined["stadtteil_sektor"] = gdf_joined["stadtteil"].apply(map_sektor)
+    gdf_joined["stadtteil_sektor"] = gdf_joined["stadtbezirk"].apply(map_sektor)
 
     # Index-Spalte aus sjoin entfernen, falls vorhanden
     if "index_right" in gdf_joined.columns:
@@ -268,16 +318,19 @@ def Enrich_Bruecken_Data(data: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(gdf_unfaelle)
 
 
-def get_atalas_data():
-    ExtractZipFiles()
-    filtered_df = GetData()
+def get_atalas_data(is_processed: bool = False) -> pd.DataFrame:
+    if is_processed:
+        filtered_df = GetProcessedData()
+    else:    
+        ExtractZipFiles()
+        filtered_df = GetData()
 
-    tram_lines, edges_clean, stadtteile = load_or_build_osm_cache()
+    tram_lines, edges_clean, stadtbezirke, stadtteile = load_or_build_osm_cache()
 
     enriched_df = Enrich_Gleis_Data(filtered_df, tram_lines)
     enriched_df = Enrich_Street_Data(enriched_df, edges_clean)
     enriched_df = enrich_distance_data(enriched_df)
-    enriched_df = Enrich_Stadtteil_Data(enriched_df, stadtteile)
+    enriched_df = Enrich_Stadtteil_Data(enriched_df, stadtbezirke, stadtteile)
     enriched_df = Enrich_Bruecken_Data(enriched_df)
 
     return enriched_df
@@ -285,12 +338,12 @@ def get_atalas_data():
 ExtractZipFiles()
 filtered_df = GetData()
 
-tram_lines, edges_clean, stadtteile = load_or_build_osm_cache()
+tram_lines, edges_clean, stadtbezirke, stadtteile = load_or_build_osm_cache()
 
 enriched_df = Enrich_Gleis_Data(filtered_df, tram_lines)
 enriched_df = Enrich_Street_Data(enriched_df, edges_clean)
 enriched_df = enrich_distance_data(enriched_df)
-enriched_df = Enrich_Stadtteil_Data(enriched_df, stadtteile)
+enriched_df = Enrich_Stadtteil_Data(enriched_df, stadtbezirke, stadtteile)
 enriched_df = Enrich_Bruecken_Data(enriched_df)
 
 
@@ -318,6 +371,9 @@ print(enriched_df[["distanz_zentrum_km", "distanz_zur_hochschule_km"]].describe(
 
 
 
+
+print("\n--- Verteilung Stadtbezirke (Top 10) ---")
+print(enriched_df["stadtbezirk"].value_counts().head(10))
 
 print("\n--- Verteilung Stadtteile (Top 10) ---")
 print(enriched_df["stadtteil"].value_counts().head(10))
