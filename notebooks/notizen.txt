@@ -1,0 +1,10 @@
+Fahrradwege von Studentenwohnheimen nach TH Mannheim 
+
+Es gibt 4 Wohnheime 
+
+
+Osmnx für Fahrradwege
+
+Anschauen wo auf den Strecken Unfälle passieren, aus dem ganzen Datensatz
+
+Und anschauen, was für Unfälle das sind 
