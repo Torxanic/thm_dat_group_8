@@ -4,3 +4,5 @@ matplotlib==3.9.2
 scikit-learn==1.5.2
 seaborn==0.13.2
 jupyterlab==4.3.0
+geopandas>=1.0
+contextily==1.7.1
