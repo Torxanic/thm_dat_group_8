@@ -13,6 +13,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "osmnx>=2.2.0",
     "pandas>=3.1.2",
+    "python-pptx>=1.0.2",
     "seaborn>=0.13.2",
 ]
 
