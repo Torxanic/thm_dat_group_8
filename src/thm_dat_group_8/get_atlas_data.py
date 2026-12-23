@@ -1,5 +1,4 @@
 import pandas as pd
-from zipfile import ZipFile
 import os
 import geopandas as gpd
 import osmnx as ox
@@ -9,8 +8,6 @@ _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DATA_DIR = os.path.join(_ROOT, "data")
 CACHE_DIR = os.path.join(_ROOT, "cache")
 
-ZIP_DIR = os.path.join(DATA_DIR, "zip-files")
-CSV_DIR = os.path.join(DATA_DIR, "csv-files")
 PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 
 OSM_CACHE_GPKG = os.path.join(CACHE_DIR, "mannheim_osm_cache.gpkg")
@@ -124,16 +121,8 @@ def load_or_build_osm_cache() -> tuple[
 
     return tram_lines, edges_clean, stadtbezirke, stadtteile
 
-def ExtractZipFiles():
-    dir_list = os.listdir(ZIP_DIR)
-    for filename in dir_list:
-        if filename.lower().endswith(".zip"):
-            with ZipFile(os.path.join(ZIP_DIR, filename)) as zip_file:
-                zip_file.extractall(CSV_DIR)
-
-
 def GetData() -> pd.DataFrame:
-    df = pd.read_csv(os.path.join(CSV_DIR, "csv\\Unfallorte_2025_LR_BasisDLM.csv"), delimiter=";", decimal=",")
+    df = pd.read_csv(os.path.join(DATA_DIR, "raw", "csv2025", "Unfallorte_2025_LR_BasisDLM.csv"), delimiter=";", decimal=",")
     filtered_df = df[
         (df["IstRad"] == 1)
         & (df["ULAND"] == 8)
@@ -215,6 +204,36 @@ def Enrich_Gleis_Data(data:pd.DataFrame, tram_lines) -> pd.DataFrame:
 
 
 
+def klassifiziere_radweg(row):
+    cw_str = " ".join(
+        str(row.get(c, "")).lower()
+        for c in ["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"]
+    )
+    hw = str(row.get("highway", "")).lower()
+    b_road = str(row.get("bicycle_road", "")).lower()
+
+    if "yes" in b_road:
+        return "Fahrradstraße"
+    elif hw == "cycleway" or "track" in cw_str or "separate" in cw_str:
+        return "Baulicher Radweg"
+    elif "lane" in cw_str:
+        return "Radfahr-/Schutzstreifen"
+    else:
+        return "Mischverkehr (kein Radweg)"
+
+
+def klassifiziere_strasse(row):
+    hw = str(row.get("highway", "")).lower()
+    speed = str(row.get("maxspeed", "")).lower()
+
+    if "30" in speed or "20" in speed or hw in ["living_street", "residential"]:
+        return "Tempo-30 / Wohnstraße"
+    elif hw in ["primary", "secondary", "tertiary", "trunk"] or "50" in speed:
+        return "Hauptstraße (50 km/h)"
+    else:
+        return "Sonstige Straße"
+
+
 def Enrich_Street_Data(data: pd.DataFrame, edges_clean) -> pd.DataFrame:
     data = gpd.GeoDataFrame(data, geometry="geometry", crs="EPSG:25832")
 
@@ -227,34 +246,6 @@ def Enrich_Street_Data(data: pd.DataFrame, edges_clean) -> pd.DataFrame:
         distance_col="distanz_strasse_m",
     )
     gdf_unfaelle = gdf_unfaelle[~gdf_unfaelle.index.duplicated(keep="first")].copy()
-
-    def klassifiziere_radweg(row):
-        cw_str = " ".join(
-            str(row.get(c, "")).lower()
-            for c in ["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"]
-        )
-        hw = str(row.get("highway", "")).lower()
-        b_road = str(row.get("bicycle_road", "")).lower()
-
-        if "yes" in b_road:
-            return "Fahrradstraße"
-        elif hw == "cycleway" or "track" in cw_str or "separate" in cw_str:
-            return "Baulicher Radweg"
-        elif "lane" in cw_str:
-            return "Radfahr-/Schutzstreifen"
-        else:
-            return "Mischverkehr (kein Radweg)"
-
-    def klassifiziere_strasse(row):
-        hw = str(row.get("highway", "")).lower()
-        speed = str(row.get("maxspeed", "")).lower()
-
-        if "30" in speed or "20" in speed or hw in ["living_street", "residential"]:
-            return "Tempo-30 / Wohnstraße"
-        elif hw in ["primary", "secondary", "tertiary", "trunk"] or "50" in speed:
-            return "Hauptstraße (50 km/h)"
-        else:
-            return "Sonstige Straße"
 
     gdf_unfaelle["rad_infrastruktur"] = gdf_unfaelle.apply(klassifiziere_radweg, axis=1)
     gdf_unfaelle["strassentyp_tempo"] = gdf_unfaelle.apply(klassifiziere_strasse, axis=1)
@@ -328,8 +319,8 @@ def Enrich_Bruecken_Data(data: pd.DataFrame) -> pd.DataFrame:
     # 1. Numerische Distanz zur nächsten großen Brücke in Metern
     gdf_unfaelle["distanz_bruecke_m"] = gdf_unfaelle.geometry.distance(alle_bruecken).round(1)
 
-    # 2. Kategoriale Variable: Unmittelbarer Brücken- & Rampenbereich (<= 200m vom Brückenmittelpunkt)
-    # (200m deckt sowohl die Brücke selbst als auch die kritischen Auf-/Abfahrtsrampen ab)
+    # 2. Kategoriale Variable: Unmittelbarer Brücken- & Rampenbereich (<= 300m vom Brückenmittelpunkt)
+    # (300m deckt sowohl die Brücke selbst als auch die kritischen Auf-/Abfahrtsrampen ab)
     gdf_unfaelle["bruecken_naehe"] = gdf_unfaelle["distanz_bruecke_m"] <= 300.0
 
     return pd.DataFrame(gdf_unfaelle)
@@ -384,8 +375,7 @@ def Enrich_Ampel_Kreuzung_Data(data: pd.DataFrame, edges_clean) -> pd.DataFrame:
 def get_atalas_data(is_processed: bool = False) -> pd.DataFrame:
     if is_processed:
         filtered_df = GetProcessedData()
-    else:    
-        ExtractZipFiles()
+    else:
         filtered_df = GetData()
 
     tram_lines, edges_clean, stadtbezirke, stadtteile = load_or_build_osm_cache()

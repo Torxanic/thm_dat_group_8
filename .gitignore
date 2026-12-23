@@ -1,5 +1,11 @@
-/data
-/cache
+/data/*
+!/data/processed/
+!/data/extern/
+/cache/*
+!/cache/mannheim_radzaehler_stunde.csv
+!/cache/mannheim_radzaehler_monat.csv
+~$*
+.DS_Store
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
